@@ -69,9 +69,12 @@ distrust_jdk_store() {
       echo "JDK trust store $cacerts: removed $alias"
     done <<< "$aliases"
   done
-  # A JRE cannot run the network check below, so also check the store itself
-  if "$keytool" -list -v -keystore "$cacerts" -storepass changeit 2>/dev/null |
-      grep -qE "SHA256: ($(IFS='|'; echo "${FINGERPRINTS[*]}"))"; then
+  # A JRE cannot run the network check below, so also check the store itself.
+  # Capture, then match: under pipefail, `keytool | grep -q` can fail with
+  # keytool's SIGPIPE once grep has matched and exited, hiding the match.
+  local store
+  store=$("$keytool" -list -v -keystore "$cacerts" -storepass changeit 2>/dev/null)
+  if grep -qE "SHA256: ($(IFS='|'; echo "${FINGERPRINTS[*]}"))" <<< "$store"; then
     echo "FAIL  JDK trust store $cacerts still has a compromised root"
     FAILED=1
   fi
