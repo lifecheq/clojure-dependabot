@@ -20,7 +20,8 @@
   (let [tree (tree/trace->tree trace)]
     (->> (children tree)
          (map exclude-children)
-         (remove #(-> % :coord :git/url))
+         ;; the POM can only deal with maven versions
+         (filter #(-> % :coord :mvn/version))
          (filter :include))))
 
 (defn exclusion-element [exclusion]
