@@ -18,6 +18,28 @@ The Action requires the following environment variables to run the [maven-depend
 - `github.sha`
 - `github.workspace`
 
+## Private git dependencies
+
+To resolve git deps in private repositories of the same owner, pass a token that can read them as `GIT_DEPS_TOKEN`. The Action fetches the ssh-form URLs (`git@github.com:<owner>/...`) over HTTPS with it. Mint a short-lived, read-only token from a GitHub App with [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token), scoped to the repositories the project depends on:
+
+```
+      - name: Mint a token for the private git deps
+        id: git-deps-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.CHECKOUT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CHECKOUT_APP_PRIVATE_KEY }}
+          owner: lifecheq
+          repositories: lifebelt,scapi,umgah,utwig-spec
+          permission-contents: read
+      - name: Dependabot for Clojure
+        uses: lifecheq/clojure-dependabot@main
+        env:
+          GIT_DEPS_TOKEN: ${{ steps.git-deps-token.outputs.token }}
+```
+
+`SERVICE_ACCOUNT_PRIVATE_KEY`, an SSH private key, is still accepted when `GIT_DEPS_TOKEN` is not set, until every caller has moved to the token.
+
 ## Example
 
 ```
