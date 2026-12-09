@@ -1,10 +1,19 @@
 #!/bin/bash
 
+# antq runs as a clojure tool (`clojure -Tantq`, installed in the Dockerfile).
+# Tool mode ignores the scanned project's deps.edn.
+# Tool options are EDN: a vector of strings looks like ["a" "b"].
+edn_strings () {
+    printf '['
+    printf '"%s" ' "$@"
+    printf ']'
+}
+
 update_package () {
     if [[ $3 == "project.clj" ]]; then
-        clojure -Sdeps '{:deps {com.github.liquidz/antq {:mvn/version "RELEASE"}}}' -M -m antq.core --upgrade --force --directory "$1" --focus="$2" --skip=clojure-cli
+        clojure -Tantq outdated :upgrade true :force true :directory "$(edn_strings "$1")" :focus "$(edn_strings "$2")" :skip '["clojure-cli"]'
     else
-        clojure -Sdeps '{:deps {com.github.liquidz/antq {:mvn/version "RELEASE"}}}' -M -m antq.core --upgrade --force --directory "$1" --focus="$2" --skip=leiningen
+        clojure -Tantq outdated :upgrade true :force true :directory "$(edn_strings "$1")" :focus "$(edn_strings "$2")" :skip '["leiningen"]'
     fi
     git checkout -b "dependabot/clojure${1/$GITHUB_WORKSPACE}/$4-$5-$3-$6"
     git add "$3"
@@ -298,7 +307,12 @@ do
     if [[ "$INPUT_VERBOSE" == true ]]; then
         echo "Creating antq-report.json"
     fi
-    clojure -Sdeps '{:deps {com.github.liquidz/antq {:mvn/version "RELEASE"}}}' -M -m antq.core --reporter="json" > /tmp/antq-report.json || true
+    clojure -Tantq outdated :reporter '"json"' > /tmp/antq-report.json || true
+    if ! jq -e type /tmp/antq-report.json > /dev/null 2>&1; then
+        echo "antq did not produce a valid JSON report; first 2000 bytes:" >&2
+        head -c 2000 /tmp/antq-report.json >&2
+        exit 1
+    fi
     length=$(jq '. | length' /tmp/antq-report.json)
     length=$((length-1))
     githubAlerts=()
@@ -351,7 +365,7 @@ do
     done
     cd "$cljdir" || exit
     # required for high_critical_check_security_fix() to not duplicate operations
-    clojure -Sdeps '{:deps {com.github.liquidz/antq {:mvn/version "RELEASE"}}}' -M -m antq.core --upgrade --force --skip=clojure-cli --skip=leiningen --directory="$pomManifestPath"
+    clojure -Tantq outdated :upgrade true :force true :skip '["clojure-cli" "leiningen"]' :directory "$(edn_strings "$pomManifestPath")"
     if [[ "$INPUT_VERBOSE" == true ]]; then
         echo "Checking available security updates for $i"
     fi
